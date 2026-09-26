@@ -1,5 +1,5 @@
 /* ============================================================
-   ARISE — Solo Training System
+   LEVEL UP — Solo Training System
    Fully client-side gamified fitness prototype.
    All features work; state persists in localStorage (arise_*).
    ============================================================ */
@@ -473,7 +473,7 @@ function levelUpOverlay(from, to, statGain){
         ${lines.slice(-6).map((l,i)=>`<div class="l" style="animation-delay:${i*0.08}s"><span>${l}</span><span class="up">▲</span></div>`).join("")}
         <div class="l" style="animation-delay:${lines.length*0.08}s"><span>Stat Points</span><span class="up">+${statGain}</span></div>
       </div>
-      <button class="btn btn-primary ov-close" data-ov-close>Arise</button>
+      <button class="btn btn-primary ov-close" data-ov-close>Level Up</button>
     </div>`);
   beep("good");
 }
@@ -642,7 +642,7 @@ function statusStrip(){
   const pct = Math.round(S.xp/need*100);
   return `
   <div class="topbar">
-    <div class="brand"><span class="logo">${svg('bolt')}</span> ARISE</div>
+    <div class="brand"><span class="logo">${svg('bolt')}</span> LEVEL UP</div>
     <div class="hp-mini">
       <span class="streak-pill">${svg('flame')} ${S.streak}</span>
     </div>
@@ -1410,7 +1410,7 @@ function doShare(){
   const rk=rankFor(S.level);
   toast("Shared", "Your progress card was copied to share.", "good");
   // build a text summary + try clipboard
-  const txt = `⚔️ ARISE — ${S.profile.name}\n${rk.r}-Rank · LVL ${S.level} · Day ${S.day}\nStreak: ${S.streak} 🔥 · ${S.totals.workouts} workouts\n#SoloTraining`;
+  const txt = `⚔️ LEVEL UP — ${S.profile.name}\n${rk.r}-Rank · LVL ${S.level} · Day ${S.day}\nStreak: ${S.streak} 🔥 · ${S.totals.workouts} workouts\n#SoloTraining`;
   navigator.clipboard?.writeText(txt).catch(()=>{});
 }
 

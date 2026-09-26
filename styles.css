@@ -1,5 +1,5 @@
 /* ============================================================
-   ARISE — Solo Training System
+   LEVEL UP — Solo Training System
    Solo-Leveling-inspired gamified fitness app
    ============================================================ */
 
@@ -211,7 +211,7 @@ input,select,textarea{font-family:inherit}
 /* ---------------- Home / Quest ---------------- */
 .topbar{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 6px}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-weight:800;
-  letter-spacing:.14em;font-size:18px}
+  letter-spacing:.14em;font-size:18px;white-space:nowrap}
 .brand .logo{width:26px;height:26px;display:grid;place-items:center;border-radius:7px;
   background:linear-gradient(180deg,#5cc6ff,#2f7bff);box-shadow:0 0 14px var(--glow-soft)}
 .brand .logo svg{width:16px;height:16px;stroke:#02122b;fill:none;stroke-width:2}

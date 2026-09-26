@@ -1,5 +1,5 @@
-/* ARISE — service worker (offline app cache) */
-const CACHE = "arise-system-v1";
+/* LEVEL UP — service worker (offline app cache) */
+const CACHE = "arise-system-v2";   // bumped so installed apps pick up the rename
 const CORE = [
   "./",
   "./index.html",
