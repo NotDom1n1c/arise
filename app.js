@@ -437,6 +437,128 @@ function ensureDailyQuest(force){
   };
 }
 
+/* ---------- Weekly Gate — one boss workout a week, built from YOUR training ---------- */
+const BOSSES = ["Stone Sentinel","Marrow Wyrm","The Drowned Titan","Ember Lich","Pale Stag","Gatekeeper of Ash","The Thousand-Eyed","Iron Matriarch","Frost Colossus","Hollow Monarch","Rust Hydra","The Silent Choir"];
+const GRADES = ["S","A","B","C","D","E"];
+const GRADE_XP = {S:500,A:400,B:280,C:180,D:100,E:40};
+function weekKey(d=new Date()){
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay()||7; t.setUTCDate(t.getUTCDate()+4-day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(),0,1));
+  return `${t.getUTCFullYear()}-W${String(Math.ceil(((t-y0)/864e5+1)/7)).padStart(2,'0')}`;
+}
+function gateEndsAt(){ const d=new Date(); const add=(8-(d.getDay()||7))%7||7; d.setDate(d.getDate()+add); d.setHours(0,0,0,0); return d.getTime(); }
+function hashStr(s){ let h=2166136261; for(const c of s){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
+/* every exercise the player could know: plans + own quests, with their definition */
+function knownExercises(){
+  const m = {};
+  PLANS.forEach(p=>p.days.forEach(d=>d.ex.forEach(e=>{ if(!m[e.name]) m[e.name]=e; })));
+  (S.customQuests||[]).forEach(q=>q.ex.forEach(e=>{ if(e.name && !m[e.name]) m[e.name]=e; }));
+  return m;
+}
+function ensureGate(){
+  const wk = weekKey();
+  if(S.gate && S.gate.week===wk) return S.gate;
+  const known = knownExercises();
+  // the most-trained movements are the boss's weak points; fill with today's quest if history is thin
+  let names = Object.keys(S.exReps||{}).filter(n=>known[n]).sort((a,b)=>(S.exReps[b]||0)-(S.exReps[a]||0)).slice(0,3);
+  ensureDailyQuest();
+  for(const e of S.dailyQuest.ex){ if(names.length>=3) break; if(!names.includes(e.name)) names.push(e.name); }
+  const rk = rankFor(S.level).r; const gr = GRADES.includes(rk) ? rk : "S";
+  const ex = names.map(n=>{
+    const def = known[n] || S.dailyQuest.ex.find(e=>e.name===n) || {name:n, type:"count", target:30};
+    if((def.type||"count")==="sets"){
+      const e = makeEx({...def, target:5, reps:"5"});
+      const pr = (S.prs||{})[n];
+      if(e.weighted && pr) e.pw = Math.max(2.5, Math.round(pr*0.9/2.5)*2.5);
+      return e;
+    }
+    const best = (S.best||{})[n] || def.target || 30;
+    const target = def.unit==="km" ? Math.max(best+1, Math.ceil(best*1.25)) : Math.max(10, Math.round(best*1.25/5)*5);
+    return makeEx({...def, type:"count", target});
+  });
+  const par = Math.round(ex.reduce((a,e)=> a + (e.type==="sets" ? e.target*150 : e.unit==="km" ? e.target*420 : e.unit==="sec" ? e.target*1.3 : e.target*3.2), 0));
+  S.gate = { week:wk, boss:BOSSES[hashStr(wk+S.profile.name)%BOSSES.length], rank:gr, ex, par, best:null, tries:0 };
+  save();
+  return S.gate;
+}
+function gradeFor(pct, secs, par){
+  if(pct>=1) return secs<=par ? "S" : "A";
+  return pct>=0.8?"B":pct>=0.6?"C":pct>=0.4?"D":"E";
+}
+function startGateSession(){
+  const g = ensureGate();
+  session = { title:`${g.rank}-Rank Gate · ${g.boss}`, source:"gate", ex:g.ex.map(cloneEx), idx:0, started:Date.now() };
+  openSub({name:"logger"});
+}
+function renderGateCard(){
+  const g = ensureGate();
+  const left = Math.max(0, gateEndsAt()-Date.now());
+  const days = Math.floor(left/864e5), hrs = Math.floor(left%864e5/36e5);
+  const hist = (S.gateLog||[]).slice(-8);
+  return `<div class="section-title">Weekly Gate</div>
+    <div class="gate-card r-${g.rank}">
+      <div class="gate-top">
+        <div class="gate-rank">${g.rank}</div>
+        <div><div class="gate-boss">${escapeHtml(g.boss)}</div>
+        <div class="faint" style="font-family:var(--font-hud);font-size:12px;letter-spacing:.08em">CLOSES IN ${days}D ${hrs}H · PAR ${Math.round(g.par/60)} MIN</div></div>
+        ${g.best?`<div class="gate-grade g-${g.best}" title="Best grade this week">${g.best}</div>`:''}
+      </div>
+      ${g.ex.map(e=>`<div class="noti-line"><span class="box">${svg('bolt')}</span><div>${e.name} <b>${e.target}</b> ${e.type==='sets'?`sets × 5${e.weighted&&e.pw?` @ ${e.pw}kg`:''}`:e.unit}</div></div>`).join("")}
+      <p class="faint" style="font-size:12px;margin:8px 2px 0">Built from what you train most. Full clear under par = S.</p>
+      <button class="btn btn-primary" style="margin-top:12px" data-act="start-gate">${g.best?'Re-enter Gate':'Enter Gate'}</button>
+      ${hist.length?`<div class="gate-hist">${hist.map(h=>`<span class="g-${h.grade}" title="${h.week} · ${escapeHtml(h.boss)}">${h.grade}</span>`).join("")}</div>`:''}
+    </div>`;
+}
+
+/* ---------- Save file: export / import (localStorage alone can be wiped by the phone) ---------- */
+function backupName(){ return `level-up-save-${todayStr()}.json`; }
+async function exportSave(){
+  const data = JSON.stringify({app:"level-up", v:1, exported:new Date().toISOString(), state:S});
+  const file = new File([data], backupName(), {type:"application/json"});
+  S.lastBackup = Date.now(); save();
+  try{
+    if(navigator.canShare && navigator.canShare({files:[file]}) && matchMedia("(pointer:coarse)").matches){
+      await navigator.share({files:[file], title:"LEVEL UP save"});
+      toast("Save Exported","Keep it somewhere safe (Drive, Files, mail).","good"); render(); return;
+    }
+  }catch(e){ if(e && e.name==="AbortError"){ S.lastBackup=null; save(); return; } }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = backupName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  toast("Save Exported", backupName(), "good"); render();
+}
+function importSave(){
+  const inp = document.createElement("input");
+  inp.type="file"; inp.accept="application/json,.json";
+  inp.onchange = ()=>{
+    const f = inp.files[0]; if(!f) return;
+    f.text().then(txt=>{
+      let o; try{ o = JSON.parse(txt); }catch(e){ toast("Not a Save File","That file is not valid JSON.","warn"); return; }
+      const st = o && (o.state || o);
+      if(!st || typeof st.level!=="number" || !st.profile || !st.stats){ toast("Not a Save File","No LEVEL UP progress found in it.","warn"); return; }
+      const when = o.exported ? new Date(o.exported).toLocaleDateString() : "unknown date";
+      showOverlay(`<div class="ov-card">
+        <div class="ov-sub" style="color:var(--warn)">Load Save</div>
+        <div style="font-family:var(--font-display);font-weight:900;font-size:22px;margin:8px 0">REPLACE PROGRESS?</div>
+        <p class="muted">Now: <b>Lv.${S.level}</b> · Day ${S.day} · ${S.totals.workouts} workouts<br>File (${escapeHtml(when)}): <b>Lv.${st.level}</b> · Day ${st.day} · ${(st.totals||{}).workouts||0} workouts</p>
+        <div class="btn-row" style="margin-top:16px">
+          <button class="btn btn-ghost" data-ov-close>Cancel</button>
+          <button class="btn btn-primary" id="confirm-import">Load</button>
+        </div></div>`);
+      $("#confirm-import").onclick=()=>{
+        S = Object.assign(defaultState(), st); save();
+        session=null; subview=null; currentTab="home"; closeOverlay();
+        if(S.onboarded){ rollDay(); ensureDailyQuest(); }
+        render(); toast("Save Loaded", `Welcome back, ${S.profile.name}. Lv.${S.level}.`, "good");
+      };
+    });
+  };
+  inp.click();
+}
+function backupDue(){ return (S.totals.workouts||0)>=3 && (!S.lastBackup || Date.now()-S.lastBackup > 14*864e5); }
+
 /* ============================================================
    NOTIFICATION SYSTEM (toasts) + OVERLAYS
    ============================================================ */
@@ -691,6 +813,14 @@ function renderHome(){
       ${dq.completed
         ? `<button class="btn" style="margin-top:16px" disabled>${svg('check')} Quest Complete</button>`
         : `<button class="btn btn-primary" style="margin-top:16px" data-act="start-quest">Start Quest</button>`}
+
+      ${renderGateCard()}
+
+      ${backupDue()?`<div class="sys-window backup-nag" style="margin-top:16px">
+        <div class="sys-head"><span class="dot">!</span> Save File</div>
+        <p style="margin:8px 0 10px;color:var(--glow);font-family:var(--font-hud)">"Your progress lives only on this device. ${S.lastBackup?'Last backup '+Math.floor((Date.now()-S.lastBackup)/864e5)+' days ago.':'It has never been backed up.'}"</p>
+        <button class="btn btn-ghost btn-sm" data-act="export-save">${svg('share')} Back up now</button>
+      </div>`:''}
 
       <div class="section-title">Today's Rewards</div>
       <div class="stat-grid">
@@ -1025,6 +1155,28 @@ function finishSession(){
   } else if(session.source==="custom" && allCleared){
     S.totals.quests += 1; S.totals.clears += 1;
   }
+  // best single-session count per exercise (the Gate scales from this)
+  S.best = S.best || {};
+  session.ex.forEach(e=>{ if(e.type==='count' && e.done>(S.best[e.name]||0)) S.best[e.name]=e.done; });
+  let gateGrade = null;
+  if(session.source==="gate"){
+    const g = ensureGate();
+    const tot = session.ex.reduce((a,e)=>a+e.target,0), got = session.ex.reduce((a,e)=>a+progressN(e),0);
+    const secs = Math.round((Date.now()-(session.started||Date.now()))/1000);
+    gateGrade = gradeFor(tot?got/tot:0, secs, g.par);
+    g.tries = (g.tries||0)+1;
+    const better = !g.best || GRADES.indexOf(gateGrade) < GRADES.indexOf(g.best);
+    if(better){
+      // only the improvement over the old grade pays out, so re-entering can't farm XP
+      const mult = 1 + GRADES.slice().reverse().indexOf(g.rank)*0.25;
+      xp += Math.round((GRADE_XP[gateGrade] - (g.best?GRADE_XP[g.best]:0)) * mult);
+      g.best = gateGrade;
+      S.gateLog = (S.gateLog||[]).filter(h=>h.week!==g.week);
+      S.gateLog.push({week:g.week, boss:g.boss, rank:g.rank, grade:gateGrade, secs});
+      if(S.gateLog.length>52) S.gateLog = S.gateLog.slice(-52);
+    }
+    S.totals.gates = (S.totals.gates||0) + (allCleared?1:0);
+  }
   const res = addXP(xp);
   S.today = S.today||{date:todayStr(),xp:0};
   if(S.today.date!==todayStr()) S.today={date:todayStr(),xp:0};
@@ -1033,7 +1185,7 @@ function finishSession(){
   postProgress();
   save();
   // result screen
-  subview = {name:"result", xp:res.amount, reps:totalReps, allCleared, from:before, to:S.level, levels:res.levelsGained, statGain};
+  subview = {name:"result", xp:res.amount, reps:totalReps, allCleared, from:before, to:S.level, levels:res.levelsGained, statGain, gate:gateGrade};
   render();
   if(res.levelsGained.length){ setTimeout(()=>levelUpOverlay(before, S.level, statGain), 400); }
 }
@@ -1045,6 +1197,7 @@ function renderResult(){
     <div class="center" style="margin-top:14px">
       <div class="eyebrow">${r.allCleared?'Quest Complete':'Session Logged'}</div>
       <div style="font-family:var(--font-display);font-weight:900;font-size:30px;margin-top:4px">${r.allCleared?'FULL CLEAR':'GOOD WORK'}</div>
+      ${r.gate?`<div class="gate-result g-${r.gate}"><span>GATE GRADE</span><b>${r.gate}</b></div>`:''}
     </div>
     <div class="reward-grid">
       <div class="reward-tile"><div class="rv">+${pretty(r.xp)}</div><div class="rk">XP Gained</div></div>
@@ -1223,6 +1376,16 @@ function renderProfile(){
         <div class="settings-row" style="border:none"><span>System notifications</span><button class="switch ${S.settings.notifications?'on':''}" data-act="toggle" data-k="notifications"></button></div>
       </div>
 
+      <div class="section-title">Save File</div>
+      <div class="panel">
+        <p class="muted" style="margin:0 0 12px;font-size:13px">Progress is stored on this device only. Export a save file and keep it in Drive, Files or your mail, so a cleared browser or a new phone loses nothing.</p>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-act="export-save">${svg('share')} Export save</button>
+          <button class="btn btn-ghost" data-act="import-save">${svg('plus')} Load save</button>
+        </div>
+        <p class="faint" style="font-size:12px;margin:8px 2px 0">${S.lastBackup?'Last backup: '+new Date(S.lastBackup).toLocaleDateString():'No backup yet.'}</p>
+      </div>
+
       <div class="section-title" style="color:var(--warn)">Test Tools</div>
       <div class="panel" style="border-color:rgba(255,181,71,.3)">
         <p class="muted" style="margin:0 0 12px;font-size:13px">This is a test build — reset your data any time.</p>
@@ -1286,6 +1449,9 @@ document.addEventListener("click", e=>{
 
     /* quest */
     case "start-quest": startQuestSession(); break;
+    case "start-gate": startGateSession(); break;
+    case "export-save": exportSave(); break;
+    case "import-save": importSave(); break;
     case "logger-exit": exitLogger(); break;
     case "ex-select": session.idx=+t.dataset.i; render(); break;
     case "ex-prev": session.idx=Math.max(0,session.idx-1); render(); break;
@@ -1443,6 +1609,7 @@ function resetProgress(){
       level:d.level, xp:d.xp, day:d.day, streak:d.streak, lastActive:null,
       stats:{...d.stats}, statPoints:0, totals:{...d.totals}, exReps:{}, prs:{},
       achievements:{}, dailyQuest:null, planDayIndex:0, today:{date:todayStr(),xp:0,reps:0},
+      gate:null, gateLog:[], best:{},
       _statBuf:{}, shared:false
     });
     ensureDailyQuest(true);
@@ -1538,6 +1705,7 @@ function escapeHtml(str){ return String(str).replace(/[&<>"']/g,c=>({"&":"&amp;"
    BOOT
    ============================================================ */
 function boot(){
+  try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
   if(S.onboarded){ rollDay(); ensureDailyQuest(); }
   // fresh "today" bucket
   if(!S.today || S.today.date!==todayStr()) S.today={date:todayStr(),xp:0};

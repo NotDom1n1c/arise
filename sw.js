@@ -1,5 +1,5 @@
 /* LEVEL UP — service worker (offline app cache) */
-const CACHE = "arise-system-v2";   // bumped so installed apps pick up the rename
+const CACHE = "arise-system-v3";   // bump on every release or installed PWAs stay stale
 const CORE = [
   "./",
   "./index.html",

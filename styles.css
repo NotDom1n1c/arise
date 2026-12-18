@@ -607,3 +607,34 @@ svg.chart{width:100%;height:auto;display:block;overflow:visible}
 .opt.eq-toggle b{font-size:15px}
 .opt.eq-toggle::after{content:"" !important}       /* no duplicate right-side tick */
 .opt.eq-toggle .ic{transition:.16s}
+
+/* ---------- Weekly Gate: a rift that opens in the rank's colour ---------- */
+.gate-card{--gc:var(--r-E);position:relative;overflow:hidden;padding:18px 16px 16px;border-radius:8px;
+  background:radial-gradient(120% 70% at 50% -10%,color-mix(in srgb,var(--gc) 28%,transparent),transparent 60%),
+             linear-gradient(180deg,rgba(6,10,24,.92),rgba(4,6,16,.96));
+  border:1px solid color-mix(in srgb,var(--gc) 55%,transparent);
+  box-shadow:0 0 28px color-mix(in srgb,var(--gc) 22%,transparent), inset 0 0 40px rgba(0,0,0,.6)}
+.gate-card::before{content:"";position:absolute;inset:-40% 30%;pointer-events:none;opacity:.55;
+  background:conic-gradient(from 0deg,transparent,color-mix(in srgb,var(--gc) 60%,transparent),transparent 30%,transparent 55%,color-mix(in srgb,var(--gc) 45%,transparent),transparent 80%);
+  filter:blur(26px);animation:gateSpin 14s linear infinite}
+.gate-card>*{position:relative}
+@keyframes gateSpin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.gate-card::before{animation:none}}
+.gate-card.r-D{--gc:var(--r-D)} .gate-card.r-C{--gc:var(--r-C)} .gate-card.r-B{--gc:var(--r-B)}
+.gate-card.r-A{--gc:var(--r-A)} .gate-card.r-S{--gc:var(--r-S)}
+.gate-top{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.gate-rank{width:46px;height:52px;flex:none;display:grid;place-items:center;font-family:var(--font-display);font-weight:900;font-size:24px;
+  color:var(--gc);background:rgba(0,0,0,.45);border:2px solid var(--gc);text-shadow:0 0 12px var(--gc);
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.gate-boss{font-family:var(--font-display);font-weight:800;font-size:18px;letter-spacing:.02em}
+.gate-grade{margin-left:auto;font-family:var(--font-display);font-weight:900;font-size:30px;line-height:1}
+.gate-hist{display:flex;gap:6px;margin-top:14px;justify-content:center}
+.gate-hist span{width:26px;height:26px;display:grid;place-items:center;font-family:var(--font-display);font-weight:800;font-size:12px;
+  border:1px solid currentColor;border-radius:4px;background:rgba(0,0,0,.35)}
+.g-S{color:#ffd84d;text-shadow:0 0 14px rgba(255,210,70,.7)} .g-A{color:var(--r-A)} .g-B{color:var(--r-B)}
+.g-C{color:var(--r-C)} .g-D{color:var(--r-D)} .g-E{color:var(--r-E)}
+.gate-result{display:inline-flex;align-items:baseline;gap:10px;margin-top:10px;font-family:var(--font-hud);letter-spacing:.14em}
+.gate-result span{font-size:12px;color:var(--muted,#9fb0cc)}
+.gate-result b{font-family:var(--font-display);font-size:54px;line-height:1;animation:gradeIn .7s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes gradeIn{from{transform:scale(2.4);opacity:0;filter:blur(6px)}to{transform:none;opacity:1;filter:none}}
+.btn-sm{width:auto}
