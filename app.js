@@ -739,10 +739,6 @@ function onbAwaken(){
       <div class="noti-line"><span class="box">${svg('check')}</span><div>[Will you accept?]</div></div>
     </div>
     <button class="btn btn-primary" style="max-width:260px" data-act="onb-begin">${svg('bolt')} Accept &amp; Begin</button>
-    <div style="display:flex;gap:26px;margin-top:26px;color:var(--ink-dim)">
-      <div class="center"><div style="font-family:var(--font-display);font-weight:900;font-size:22px;color:#fff">1M+</div><small>Players</small></div>
-      <div class="center"><div style="font-family:var(--font-display);font-weight:900;font-size:22px;color:#fff">4.8★</div><small>avg. rating</small></div>
-    </div>
   </div>`;
 }
 function onbComplete(){
