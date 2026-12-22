@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf8><script>
+// opens the app with a trained test player (only in this browser, only on a local address)
+if (!/^(127\.|localhost)/.test(location.hostname)) location.replace('../'); else {
+const d = JSON.parse(localStorage.arise_state_v1 || '{}'); Object.assign(d, { onboarded: true, level: 38, xp: 1120, day: 41, streak: 6, stats: { STR: 44, VIT: 30, AGI: 28, INT: 24, PER: 26 }, statPoints: 3, lastActive: new Date().toISOString().slice(0, 10), lastBackup: Date.now(), profile: { name: 'Player', sex: 'male', age: 19, height: 178, weight: 75, goalWeight: 80, goal: 'muscle', experience: 'beginner', location: 'home_bw', days: 4, equipment: {} } });
+localStorage.arise_state_v1 = JSON.stringify(d); location.replace('../index.html'); }
+</script>

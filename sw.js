@@ -1,10 +1,12 @@
 /* LEVEL UP — service worker (offline app cache) */
-const CACHE = "arise-system-v4";   // bump on every release or installed PWAs stay stale
+const CACHE = "arise-system-v5";   // bump on every release or installed PWAs stay stale
 const CORE = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./js/stage.js", "./js/hunter.js", "./js/boss.js", "./js/bosses.js", "./js/bodies.js", "./js/sdf.js", "./js/light.js", "./js/forge.js", "./js/forge-worker.js", "./js/repcam.js",
+  "./js/lib/three.module.js", "./js/lib/three.core.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

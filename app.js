@@ -504,6 +504,7 @@ function renderGateCard(){
         <div class="faint" style="font-family:var(--font-hud);font-size:12px;letter-spacing:.08em">CLOSES IN ${days}D ${hrs}H · PAR ${Math.round(g.par/60)} MIN</div></div>
         ${g.best?`<div class="gate-grade g-${g.best}" title="Best grade this week">${g.best}</div>`:''}
       </div>
+      ${has3D()?`<div class="gate-pic" data-portrait="${escapeHtml(g.boss)}"></div>`:""}
       ${g.ex.map(e=>`<div class="noti-line"><span class="box">${svg('bolt')}</span><div>${e.name} <b>${e.target}</b> ${e.type==='sets'?`sets × 5${e.weighted&&e.pw?` @ ${e.pw}kg`:''}`:e.unit}</div></div>`).join("")}
       <p class="faint" style="font-size:12px;margin:8px 2px 0">Built from what you train most. Full clear under par = S.</p>
       <button class="btn btn-primary" style="margin-top:12px" data-act="start-gate">${g.best?'Re-enter Gate':'Enter Gate'}</button>
@@ -754,6 +755,67 @@ function onbComplete(){
 /* ============================================================
    HOME / QUEST
    ============================================================ */
+/* ---------- the 3D stage (js/stage.js). Without WebGL every screen works as before. ---------- */
+const RANK_HEX = {E:"#8a97ad",D:"#7fb0c9",C:"#41c7b7",B:"#ffcf5a",A:"#5be08a",S:"#7aa8ff",SS:"#63e6ff",SSS:"#ff5a6e"};
+const has3D = () => !!(window.Stage && window.Stage.ok);
+function hunterOpts(x){ const rk=rankFor(S.level).r; return {stats:S.stats, rank:rk, sex:S.profile.sex, colour:RANK_HEX[rk], ...x}; }
+function gateHp(){ const tot=session.ex.reduce((a,e)=>a+e.target,0), got=session.ex.reduce((a,e)=>a+progressN(e),0); return tot?Math.max(0,1-got/tot):1; }
+function mountStage(){
+  if(!has3D()) return;
+  const el=$("[data-stage]"); if(!el){ Stage.unmount(); return; }
+  Stage.snd.on = !!S.settings.sound;
+  const m=el.dataset.stage;
+  if(m==="fight") Stage.mount(el,"fight",hunterOpts({boss:S.gate.boss, hp:gateHp(), onHit:popHit, onKill:()=>{ const b=$("#boss-bar"); b&&b.classList.add("down"); }}));
+  else if(m==="train") Stage.mount(el,"train",hunterOpts({ex:Stage.exKey(session.ex[session.idx].name)}));
+  else Stage.mount(el,"idle",hunterOpts(m==="hero"?{off:.17,d:4.1,y:.95}:{d:4.3,y:.95}));
+  const p=$("[data-portrait]"); if(p && !p.dataset.done){ p.dataset.done=1; Stage.portrait(p.dataset.portrait).then(u=>{ p.style.backgroundImage=`url(${u})`; p.classList.add("in"); }); }
+}
+addEventListener("stage-ready",()=>{ if(S.onboarded) render(); });
+function popHit(n){ const el=$("[data-stage]"); if(!el) return; const d=document.createElement("span"); d.className="hit-pop"; d.textContent="−"+n; d.style.left=(50+Math.random()*18)+"%"; el.append(d); setTimeout(()=>d.remove(),800); }
+/* a logged repetition moves the hunter */
+function stageRep(n){
+  if(!has3D() || !session || n<=0) return;
+  if(session.source==="gate"){ const h=gateHp(); Stage.rep(n,h); const b=$("#boss-bar"); if(b){ b.querySelector("i").style.width=(h*100)+"%"; b.querySelector("b").textContent=Math.ceil(h*100)+"%"; } }
+  else Stage.rep(n);
+}
+
+/* ---------- camera counter ---------- */
+let camN = 0, wake = null;
+const canCam = ex => ex.unit!=="km" && ex.unit!=="sec" && !!navigator.mediaDevices;
+const CAM_HINT = {"push-up":"Phone on the floor in front of you, screen up at your face.","sit-up":"Phone at your side, so your upper body is in the picture.","pull-up":"Phone below the bar, leaning, so your head is in the picture."};
+function say(t){ if(!S.settings.sound || !window.speechSynthesis) return; try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang="en-US"; u.rate=1.25; speechSynthesis.speak(u); }catch(e){} }
+function camBtn(ex){ return canCam(ex) ? `<button class="cam-btn" data-act="cam">${svg('camera')} Count with camera</button>` : ""; }
+function camBox(){ return `<div class="rc" id="rc"><div class="rc-num" id="rc-num"></div><div class="rc-msg" id="rc-msg"></div><div class="rc-track"><i id="rc-dot"></i></div><button class="rc-x" data-act="cam-off" aria-label="Stop camera">${svg('x')}</button></div>`; }
+async function camOn(){
+  const ex=session.ex[session.idx]; camN=0; session.cam=true; render(); $("#rc")?.scrollIntoView({block:"center"});
+  try{ wake = await navigator.wakeLock?.request("screen"); }catch(e){}
+  try{
+    await RepCam.open($("#rc"),{
+      rep:n=>{ camN++; if(ex.type==="sets"){ const i=$("#set-r"); if(i) i.value=camN; ex._lastR=camN; stageRep(session.source==="gate"?0:1); beep(); } else { addReps(1); beep("good"); } const b=$("#rc-num"); if(b) b.textContent=camN; say(String(ex.type==="sets"?camN:ex.done)); },
+      state:(ev,k)=>{ const m=$("#rc-msg"), d=$("#rc-dot"), box=$("#rc"); if(!m) return;
+        if(ev==="ready"){ say("Go"); beep("good"); } if(ev==="short") say("Deeper");
+        box.dataset.s=k.state; const hint=CAM_HINT[window.Stage&&Stage.exKey?Stage.exKey(ex.name):""]||"Step back until your whole body is in the picture.";
+        m.textContent = k.state==="move"?`${hint} Then hold the start position.` : k.state==="hold"?"Hold still" : ev==="short"?"Not deep enough, that one did not count" : k.n?"":"Go. The first repetition teaches me your range.";
+        if(ev==="short"){ m.dataset.keep=Date.now(); } else if(m.dataset.keep && Date.now()-m.dataset.keep<1400){ m.textContent="Not deep enough, that one did not count"; }
+        d.style.transform=`scaleX(${k.state==="hold"?k.hold:k.state==="count"?clamp(k.s,0,1):0})`; },
+      end:()=>camOff()
+    });
+  }catch(e){ camOff(); toast("No Camera", !window.isSecureContext?"The camera only works on the https page or the installed app.":e.name==="NotAllowedError"?"Camera access was refused. Allow it in the browser, or tap to count.":"No camera found on this device. Tap to count.","warn",5200); }
+}
+function camOff(){ window.RepCam&&RepCam.close(); try{ wake&&wake.release(); }catch(e){} wake=null; if(session){ session.cam=false; if(subview&&subview.name==="logger") render(); } }
+
+/* Quest tab: the hunter stands in the header */
+function heroStage(){
+  if(!has3D()) return statusStrip();
+  const rk=rankFor(S.level), need=xpToNext(S.level), pct=Math.round(S.xp/need*100);
+  return `<div class="topbar"><div class="brand"><span class="logo">${svg('bolt')}</span> LEVEL UP</div>
+    <div class="hp-mini"><span class="streak-pill">${svg('flame')} ${S.streak}</span></div></div>
+  <div class="stage hero" data-stage="hero" style="--rc:${rk.color}">
+    <div class="hero-txt"><div class="hero-rank">${rk.r}</div><div class="hero-lvl"><small>LEVEL</small>${S.level}</div><div class="hero-day">Day ${S.day}</div></div>
+  </div>
+  <div class="hero-xp"><div class="lbl"><span>XP</span><span>${pretty(S.xp)} / ${pretty(need)}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+}
+
 function statusStrip(){
   const rk = rankFor(S.level);
   const need = xpToNext(S.level);
@@ -786,7 +848,7 @@ function renderHome(){
   const qpct = Math.round(totalD/totalT*100);
   const remaining = timeLeft(dq.deadline);
   const rk = rankFor(S.level);
-  return `<div>${statusStrip()}
+  return `<div>${heroStage()}
     <div class="screen" style="padding-top:6px">
       <div class="section-title">Daily Quest</div>
       <div class="noti-window">
@@ -1015,6 +1077,9 @@ function renderLogger(){
     <div class="ex-nav">
       ${session.ex.map((e,i)=>`<button class="ex-pill ${i===session.idx?'on':''} ${isCleared(e)?'cleared':''}" data-act="ex-select" data-i="${i}">${isCleared(e)?'✓ ':''}${e.name}</button>`).join("")}
     </div>
+    ${has3D() ? (session.source==="gate"
+      ? `<div class="stage fight" data-stage="fight"><div class="boss-bar" id="boss-bar"><div><span>${escapeHtml(S.gate.boss)}</span><b>${Math.ceil(gateHp()*100)}%</b></div><em><i style="width:${gateHp()*100}%"></i></em></div></div>`
+      : `<div class="stage train" data-stage="train"></div>`) : ""}
     ${ex.type==='count'?renderCounter(ex):renderSets(ex)}
     <div class="divider"></div>
     <div class="btn-row">
@@ -1033,13 +1098,14 @@ function renderCounter(ex){
     <div class="big" id="rep-big"><span>${ex.done}</span> / ${ex.target}</div>
     <div class="tgt">${ex.name.toUpperCase()} · ${ex.unit}</div>
     <div class="bar" style="max-width:240px;margin:14px auto 0"><i id="rep-bar" style="width:${pct}%"></i></div>
-    <button class="tap-btn" data-act="tap" id="tap-btn">${cleared?'DONE':'+'+ex.step}<br><span style="font-size:12px;font-weight:600;opacity:.8">${cleared?'✓ cleared':'TAP'}</span></button>
+    ${session.cam?camBox():`<button class="tap-btn" data-act="tap" id="tap-btn">${cleared?'DONE':'+'+ex.step}<br><span style="font-size:12px;font-weight:600;opacity:.8">${cleared?'✓ cleared':'TAP'}</span></button>`}
     <div class="step-row">
       <button class="round-btn" data-act="rep-minus">−${ex.step}</button>
       <button class="round-btn" data-act="rep-plus5">+5</button>
       <button class="round-btn" data-act="rep-plus10">+10</button>
       <button class="round-btn" data-act="rep-max">MAX</button>
     </div>
+    ${session.cam?"":camBtn(ex)}
   </div>`;
 }
 function renderSets(ex){
@@ -1058,12 +1124,14 @@ function renderSets(ex){
         <div class="tgt">${ex.name.toUpperCase()} · SETS</div>
       </div>
     </div>
+    ${session.cam?camBox():""}
     <div class="presc-row">${svg('bolt')} System prescribes: <b>${presc}</b></div>
     <div class="entry-row">
       ${ex.weighted?`<div class="field"><label>Weight (kg)</label><input id="set-w" type="number" inputmode="decimal" value="${wVal}" placeholder="${pw||0}"></div>`:``}
       <div class="field"><label>Reps done</label><input id="set-r" type="number" inputmode="numeric" value="${rVal}" placeholder="${pr}"></div>
     </div>
     <button class="btn ${cleared?'':'btn-primary'}" data-act="log-set">${cleared?'Add Extra Set':svg('check')+' Complete Set'}</button>
+    ${session.cam?"":camBtn(ex)}
     <div class="set-list">
       ${ex.sets.map((s,i)=>`<div class="set-chip"><span class="sx">Set ${i+1}</span><span>${s.w?s.w+' kg × ':''}${s.r} reps</span><span class="faint">${Math.round(s.w*s.r)||s.r} vol</span></div>`).join("")}
     </div>
@@ -1089,6 +1157,7 @@ function addReps(n){
   ex.done = clamp(ex.done + n, 0, ex.target + (ex.unit==='reps'?200:50));
   const gained = Math.max(0, Math.min(ex.done,ex.target) - Math.min(before,ex.target));
   if(gained>0 && n>0) accrueWork(ex.name, gained, 0);
+  if(ex.done>before) stageRep(ex.unit==='reps'?ex.done-before:1);
   const wasCleared = before>=ex.target, nowCleared = ex.done>=ex.target;
   patchCounter();
   if(nowCleared && !wasCleared){
@@ -1103,7 +1172,7 @@ function logSet(){
   const r = parseInt($("#set-r")?.value)||0;
   if(r<=0){ toast("Invalid Set","Enter the reps you completed.","warn"); return; }
   ex.sets.push({w,r}); ex._lastW=w; ex._lastR=r;
-  accrueWork(ex.name, r, w*r);
+  accrueWork(ex.name, r, w*r); camN=0; setTimeout(()=>stageRep(session&&session.source==='gate'?r:Math.min(r,6)),60);
   // PR check
   const key = ex.name;
   S.prs = S.prs||{};
@@ -1128,7 +1197,8 @@ function accrueWork(name, reps, volume){
 
 function postProgress(){
   const un = checkAchievements();
-  un.forEach(a=>toast("Achievement Unlocked", a.name, "good"));
+  un.slice(0,2).forEach(a=>toast("Achievement Unlocked", a.name, "good"));
+  if(un.length>2) toast("Achievements Unlocked", `And ${un.length-2} more. See them on your Player page.`, "good");
   save();
 }
 
@@ -1204,7 +1274,7 @@ function renderResult(){
     ${r.statGain?`<div class="points-pill" style="margin:0 auto 14px;display:flex;width:max-content">${svg('plus')} ${r.statGain} stat points to allocate</div>`:''}
     <div class="sys-window" style="margin-bottom:14px">
       <div class="sys-head"><span class="dot">i</span> System Message</div>
-      <p style="margin:10px 0 0;color:var(--glow);font-family:var(--font-hud)">${r.allCleared?'"You have cleared the Daily Quest. The penalty zone has been avoided. Keep leveling up."':'"Progress recorded. Complete every objective to clear the quest and grow your streak."'}</p>
+      <p style="margin:10px 0 0;color:var(--glow);font-family:var(--font-hud)">${r.allCleared?r.gate?'"The gate is closed. The boss will not return this week."':'"You have cleared the Daily Quest. The penalty zone has been avoided. Keep leveling up."':'"Progress recorded. Complete every objective to clear the quest and grow your streak."'}</p>
     </div>
     <div class="btn-row">
       <button class="btn btn-ghost" data-act="share-result">${svg('share')} Share</button>
@@ -1298,6 +1368,7 @@ function renderStatusWindow(){
   return `<div class="status-window">
     <span class="cnr tl"></span><span class="cnr tr"></span><span class="cnr bl"></span><span class="cnr br"></span>
     <div class="sw-title">STATUS</div>
+    ${has3D()?`<div class="stage status" data-stage="status"></div>`:""}
     <div class="sw-head">
       <div class="sw-level"><b>${S.level}</b><span>LEVEL</span></div>
       <div class="sw-jt">
@@ -1449,16 +1520,18 @@ document.addEventListener("click", e=>{
     case "export-save": exportSave(); break;
     case "import-save": importSave(); break;
     case "logger-exit": exitLogger(); break;
-    case "ex-select": session.idx=+t.dataset.i; render(); break;
-    case "ex-prev": session.idx=Math.max(0,session.idx-1); render(); break;
-    case "ex-next": session.idx=Math.min(session.ex.length-1,session.idx+1); render(); break;
+    case "cam": camOn(); break;
+    case "cam-off": camOff(); break;
+    case "ex-select": camOff(); session.idx=+t.dataset.i; render(); break;
+    case "ex-prev": camOff(); session.idx=Math.max(0,session.idx-1); render(); break;
+    case "ex-next": camOff(); session.idx=Math.min(session.ex.length-1,session.idx+1); render(); break;
     case "tap": { const ex=session.ex[session.idx]; addReps(ex.step||1); pulseTap(); break; }
     case "rep-minus": addReps(-(session.ex[session.idx].step||1)); break;
     case "rep-plus5": addReps(5); break;
     case "rep-plus10": addReps(10); break;
     case "rep-max": { const ex=session.ex[session.idx]; addReps(ex.target-ex.done); break; }
     case "log-set": logSet(); break;
-    case "finish-session": finishSession(); break;
+    case "finish-session": camOff(); finishSession(); break;
     case "result-done": session=null; go("home"); break;
     case "share-result": doShare(); break;
 
@@ -1533,7 +1606,7 @@ function finalizeOnboarding(){
 // hook onb-finish -> set onboarded
 function go(tab){ // redefine to set onboarded on first entry
   if(!S.onboarded){ S.onboarded=true; S.day=Math.max(1,S.day); rollDay(); save(); }
-  currentTab=tab; subview=null; render();
+  const moved=currentTab!==tab||subview; currentTab=tab; subview=null; render(); if(moved){ app.style.scrollBehavior='auto'; app.scrollTop=0; app.style.scrollBehavior=''; }
 }
 
 /* onboarding form live-persist on input */
@@ -1550,6 +1623,7 @@ app.addEventListener("input", e=>{
 
 /* logger exit */
 function exitLogger(){
+  window.RepCam&&RepCam.close();
   // persist quest progress
   if(session && session.source==="quest" && S.dailyQuest){
     S.dailyQuest.ex = session.ex.map(cloneEx);
@@ -1645,6 +1719,8 @@ $("#photo-input").addEventListener("change", e=>{
    AFTER-RENDER wiring (things delegation can't do cleanly)
    ============================================================ */
 function afterRender(){
+  mountStage();
+  if(window.RepCam && RepCam.on){ const b=$('#rc'); if(b){ RepCam.attach(b); const n=$('#rc-num'); if(n&&camN) n.textContent=camN; } else camOff(); }
   // live countdown timer on home
   if(currentTab==="home" && !subview){ startTimer(); } else { stopTimer(); }
 }
